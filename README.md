@@ -17,13 +17,17 @@ A local reinforcement learning simulation and web studio for training a 22-DOF h
 ## Quick Start
 
 ```bash
-# 1. Train standing balance from scratch
+# 1. Install dependencies
+python -m pip install -r requirements.txt
+
+```bash
+# 2. Train standing balance from scratch
 python train.py --task stand --fresh
 
-# 2. Transfer learned balance into walking
+# 3. Transfer learned balance into walking
 python train.py --task walk --resume stand
 
-# 3. Launch the interactive web studio
+# 4. Launch the interactive web studio
 python ui.py
 ```
 
