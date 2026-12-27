@@ -20,7 +20,6 @@ A local reinforcement learning simulation and web studio for training a 22-DOF h
 # 1. Install dependencies
 python -m pip install -r requirements.txt
 
-```bash
 # 2. Train standing balance from scratch
 python train.py --task stand --fresh
 
