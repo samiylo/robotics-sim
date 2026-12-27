@@ -1,0 +1,214 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Humanoid sim</title>
+<style>
+body{margin:0;display:flex;height:100vh;font:14px system-ui,sans-serif;background:#151922;color:#e6e8ee}
+canvas{flex:1;min-width:0;touch-action:none;cursor:grab}
+aside{width:260px;padding:12px;overflow:auto;background:#1e2430}
+button,select{margin:2px 0;padding:6px 10px}label{display:block;margin:6px 0}input[type=range]{width:100%}
+canvas.chart{flex:none;width:100%;height:80px;cursor:default;background:#151922}
+</style>
+<canvas></canvas>
+<aside>
+<label>Control <select id="mode"><option value="hold">Hold pose</option><option value="wave">Wave demo</option><option value="manual">Manual joints</option><option value="policy">Trained policy</option></select></label>
+<label>Policy <select id="task"><option>stand</option><option>walk</option></select></label>
+<label>Forward m/s <b></b><input class="cmd" type="range" min="-0.4" max="1" step="0.1" value="0"></label>
+<label>Left m/s <b></b><input class="cmd" type="range" min="-0.3" max="0.3" step="0.1" value="0"></label>
+<label>Turn left rad/s <b></b><input class="cmd" type="range" min="-0.8" max="0.8" step="0.2" value="0"></label>
+<small>Click floor: walk to point · W/S/Arrows: drive · A/D: sidestep · Space: stop</small><br>
+<button id="push">Push</button> <button id="reset">Reset</button> <button id="clearwp">Clear target</button>
+<label><input type="checkbox" id="pinned"> Hang in the air</label>
+<label><input type="checkbox" id="paused"> Pause</label>
+<label><input type="checkbox" id="slow"> Slow motion</label>
+<button id="side">Side view</button> <button id="front">Front view</button>
+<p id="speed"></p><p id="feet"></p>
+<div>Episode length (seconds)</div><canvas class="chart" id="len"></canvas>
+<div>Episode reward</div><canvas class="chart" id="rew"></canvas>
+<div>Shove level</div><canvas class="chart" id="shove"></canvas>
+<p id="info"></p><pre id="terms"></pre><div id="joints"></div>
+</aside>
+<script>
+const $=q=>document.querySelector(q), cv=$('body>canvas'), g=cv.getContext('2d');
+const send=o=>fetch('/cmd',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});
+for(const k of ['mode','task']) $('#'+k).onchange=e=>send({key:k,value:e.target.value});
+for(const k of ['pinned','paused','slow']) $('#'+k).onchange=e=>send({key:k,value:e.target.checked});
+for(const k of ['push','reset']) $('#'+k).onclick=()=>send({key:k});
+$('#clearwp').onclick=()=>send({key:'waypoint',value:null});
+
+const cmd=[...document.querySelectorAll('.cmd')];
+function drive(teleop=true){
+  cmd.forEach(r=>r.parentNode.querySelector('b').textContent=r.value);
+  send({key:'cmd',value:cmd.map(r=>+r.value),teleop:teleop});
+}
+cmd.forEach(r=>r.oninput=()=>drive(true)); drive(false);
+
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
+  const key=e.key.length===1?e.key.toLowerCase():e.key;
+  const k={
+    ArrowUp:[0,1], w:[0,1],
+    ArrowDown:[0,-1], s:[0,-1],
+    a:[1,1],
+    d:[1,-1],
+    ArrowLeft:[2,1], q:[2,1],
+    ArrowRight:[2,-1], e:[2,-1]
+  }[key];
+  if(!k && e.key!==' ')return;
+  e.preventDefault();
+  if(k) k[1]>0?cmd[k[0]].stepUp():cmd[k[0]].stepDown(); else cmd.forEach(r=>r.value=0);
+  drive(true);
+});
+
+fetch('/joints').then(r=>r.json()).then(js=>js.forEach(([n,lo,hi,home],i)=>{
+  const l=document.createElement('label'); l.textContent=n.replaceAll('_',' ');
+  const r=Object.assign(document.createElement('input'),{type:'range',min:lo,max:hi,step:.01,value:home});
+  r.oninput=()=>{if($('#mode').value!=='manual'){$('#mode').value='manual';send({key:'mode',value:'manual'})}
+    send({key:'joint',index:i,value:r.value})};
+  l.append(r); $('#joints').append(l);
+}));
+
+let yaw=.7, pitch=.2, zoom=1, drag=null, downPos=null, last=null;
+
+function unprojectGround(sx, sy){
+  if(!last)return null;
+  const S=cv.height*.55*zoom*4;
+  const u=(sx-cv.width/2)/S;
+  const v=(cv.height/2-sy)/S;
+  const z0=-0.8;
+  const cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const denom=cp+v*sp;
+  if(Math.abs(denom)<1e-4)return null;
+  const b=(4*v-z0*(cp-v*sp))/denom;
+  const depth=b*cp-z0*sp;
+  if(depth<-3.5||depth>35)return null;
+  const a=u*(4+depth);
+  const cy=Math.cos(yaw), syaw=Math.sin(yaw);
+  const dx=a*cy-b*syaw;
+  const dy=a*syaw+b*cy;
+  return [last.center[0]+dx, last.center[1]+dy];
+}
+
+cv.onpointerdown=e=>{
+  drag=[e.clientX,e.clientY];
+  downPos=[e.clientX,e.clientY];
+  cv.setPointerCapture(e.pointerId);
+};
+cv.onpointerup=e=>{
+  if(downPos){
+    const moved=Math.hypot(e.clientX-downPos[0],e.clientY-downPos[1]);
+    if(moved<5){
+      const rect=cv.getBoundingClientRect();
+      const pt=unprojectGround(e.clientX-rect.left, e.clientY-rect.top);
+      if(pt){
+        $('#mode').value='policy';
+        $('#task').value='walk';
+        send({key:'waypoint',value:pt});
+      }
+    }
+  }
+  drag=null;
+  downPos=null;
+};
+cv.onpointermove=e=>{
+  if(!drag)return;
+  yaw-=(e.clientX-drag[0])*.01;
+  pitch=Math.max(0,Math.min(1.4,pitch+(e.clientY-drag[1])*.01));
+  drag=[e.clientX,e.clientY];
+  draw();
+};
+cv.onwheel=e=>{e.preventDefault();zoom*=Math.exp(-e.deltaY*.001);draw()};
+
+function project(p){
+  const x=p[0]-last.center[0], y=p[1]-last.center[1], z=p[2]-.8;
+  const a=x*Math.cos(yaw)+y*Math.sin(yaw), b=-x*Math.sin(yaw)+y*Math.cos(yaw);
+  const depth=b*Math.cos(pitch)-z*Math.sin(pitch), up=z*Math.cos(pitch)+b*Math.sin(pitch);
+  const f=cv.height*.55*zoom*4/(4+depth);
+  return [cv.width/2+a*f, cv.height/2-up*f, depth, f];
+}
+function line(a,b,w,color){
+  g.strokeStyle=color; g.lineWidth=w; g.lineCap='round';
+  g.beginPath(); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); g.stroke();
+}
+function drawWaypoint(wp){
+  const c=project([wp[0],wp[1],0.01]);
+  const r=0.22;
+  const start=project([last.center[0],last.center[1],0.01]);
+  g.save();
+  g.setLineDash([6,6]);
+  line(start,c,2,'rgba(78,226,160,0.65)');
+  g.restore();
+
+  const pulse=1+0.15*Math.sin(performance.now()*0.006);
+  g.strokeStyle='#4ee2a0';
+  g.lineWidth=2.5;
+  g.beginPath();
+  for(let i=0;i<=24;i++){
+    const ang=i/24*Math.PI*2;
+    const pt=project([wp[0]+Math.cos(ang)*r*pulse, wp[1]+Math.sin(ang)*r*pulse, 0.01]);
+    i===0?g.moveTo(pt[0],pt[1]):g.lineTo(pt[0],pt[1]);
+  }
+  g.stroke();
+
+  const top=project([wp[0],wp[1],0.35]);
+  line(c,top,2,'#4ee2a0');
+  g.fillStyle='#4ee2a0';
+  g.beginPath();
+  g.arc(top[0],top[1],4,0,Math.PI*2);
+  g.fill();
+}
+function draw(){
+  if(!last)return;
+  cv.width=cv.clientWidth; cv.height=cv.clientHeight;
+  const cx=Math.round(last.center[0]*2)/2, cy=Math.round(last.center[1]*2)/2;
+  for(let i=-6;i<=6;i++){const o=i/2;
+    line(project([cx+o,cy-3,0]),project([cx+o,cy+3,0]),1,'#343d50');
+    line(project([cx-3,cy+o,0]),project([cx+3,cy+o,0]),1,'#343d50')}
+  if(last.waypoint) drawWaypoint(last.waypoint);
+  const parts=last.geoms.map(([type,p,R,size])=>{
+    const at=(x,y,z)=>project([0,1,2].map(i=>p[i]+R[3*i]*x+R[3*i+1]*y+R[3*i+2]*z));
+    const c=project(p);
+    return {depth:c[2], paint(){
+      if(type===2){g.fillStyle='#c9ced9';g.beginPath();g.arc(c[0],c[1],size[0]*c[3],0,7);g.fill()}
+      else if(type===6){const [a,b,h]=size, v=[];
+        for(let i=0;i<8;i++) v.push(at(i&1?a:-a,i&2?b:-b,i&4?h:-h));
+        for(let i=0;i<8;i++) for(const k of [1,2,4]) if(!(i&k)) line(v[i],v[i|k],3,'#aab2c5')}
+      else{const cyl=type===5, h=size[1];
+        line(at(0,0,-h),at(0,0,h),2*size[0]*c[3],cyl?'#7f86e8':'#c9ced9')}
+    }};
+  });
+  parts.sort((a,b)=>b.depth-a.depth).forEach(q=>q.paint());
+}
+$('#side').onclick=()=>{if(last){yaw=last.heading;pitch=.1;draw()}};
+$('#front').onclick=()=>{if(last){yaw=last.heading+Math.PI/2;pitch=.1;draw()}};
+function chart(id,rows,col,scale){
+  const c=$(id), x=c.getContext('2d'); c.width=c.clientWidth; c.height=c.clientHeight;
+  x.fillStyle='#e6e8ee';
+  if(rows.length<2){x.fillText('No training data yet',8,20);return}
+  const v=rows.map(r=>r[col]*scale), lo=Math.min(0,...v), hi=Math.max(...v,lo+1);
+  x.strokeStyle='#7f86e8'; x.lineWidth=2; x.beginPath();
+  v.forEach((y,i)=>x.lineTo(i/(v.length-1)*c.width, c.height-4-(y-lo)/(hi-lo)*(c.height-18)));
+  x.stroke(); x.fillText('now '+v.at(-1).toFixed(1)+' · best '+Math.max(...v).toFixed(1),4,10);
+}
+async function charts(){
+  try{const rows=await (await fetch('/progress')).json();
+    chart('#len',rows,1,.02); chart('#rew',rows,2,1);
+    chart('#shove',rows.filter(r=>r.length>3),3,1);}catch(e){}
+  setTimeout(charts,3000);
+}
+charts();
+async function poll(){
+  try{
+    last=await (await fetch('/state')).json();
+    if(last.waypoint && !last.teleop){
+      cmd.forEach((r,i)=>{r.value=last.cmd[i]; r.parentNode.querySelector('b').textContent=last.cmd[i].toFixed(1)});
+    }
+    draw();
+    const wpNote=last.waypoint?` · Target (${last.waypoint[0].toFixed(1)}, ${last.waypoint[1].toFixed(1)})`:'';
+    $('#info').textContent=`Pelvis height ${last.height.toFixed(2)} m${last.fallen?' · fallen':''}${wpNote}. ${last.note}`;
+    $('#speed').textContent=`Speed: told ${last.cmd[0].toFixed(1)}, actual ${last.speed.toFixed(1)} m/s`;
+    $('#feet').textContent=`Left foot ${last.feet[0]?'● down':'○ up'} · Right foot ${last.feet[1]?'● down':'○ up'}`;
+    $('#terms').textContent=Object.entries(last.terms).map(([k,v])=>k.padEnd(10)+v.toFixed(2)).join('\n');
+  }catch(e){$('#info').textContent='Lost connection to ui.py'}
+  setTimeout(poll,33);
+}
+poll();
+</script>
