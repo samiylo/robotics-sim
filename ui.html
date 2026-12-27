@@ -3,252 +3,431 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Humanoid RL Studio</title>
+<title>Humanoid RL Studio — Liquid Glass Edition</title>
 <style>
   :root {
-    --bg: #0b0e14;
-    --panel: rgba(17, 22, 33, 0.88);
-    --panel-solid: #111621;
-    --card: #161d2b;
-    --card-hover: #1c2536;
-    --border: #253045;
-    --text: #e6edf7;
-    --muted: #8b9bb4;
-    --accent: #38bdf8;
-    --accent-dim: rgba(56, 189, 248, 0.16);
-    --good: #22c55e;
-    --warn: #f59e0b;
-    --bad: #ef4444;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    --glass-bg: rgba(255, 255, 255, 0.14);
+    --glass-bg-elevated: rgba(255, 255, 255, 0.22);
+    --glass-bg-pressed: rgba(255, 255, 255, 0.32);
+    --glass-tint-blue: rgba(10, 132, 255, 0.34);
+    --glass-tint-green: rgba(48, 209, 88, 0.28);
+    --glass-tint-amber: rgba(255, 159, 10, 0.30);
+    --glass-tint-red: rgba(255, 69, 58, 0.30);
+    --specular-top: rgba(255, 255, 255, 0.65);
+    --specular-edge: rgba(255, 255, 255, 0.26);
+    --shadow-glass: 0 24px 48px rgba(0, 0, 0, 0.36), 0 2px 8px rgba(0, 0, 0, 0.18);
+    --text: rgba(255, 255, 255, 0.96);
+    --text-secondary: rgba(255, 255, 255, 0.68);
+    --text-tertiary: rgba(255, 255, 255, 0.48);
+    --sf-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+    --sf-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
   }
+
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; height: 100%; background: var(--bg); color: var(--text);
-    font-family: var(--sans); font-size: 13px; overflow: hidden;
+    margin: 0; height: 100%; width: 100%;
+    font-family: var(--sf-sans);
+    font-size: 13px;
+    color: var(--text);
+    overflow: hidden;
     user-select: none;
+    background: #080b12;
   }
-  .app {
-    display: grid;
-    grid-template-columns: 320px 1fr 330px;
-    height: 100vh;
+
+  /* Ambient Liquid Backdrop behind 3D Canvas */
+  .stage-wrap {
+    position: relative;
     width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background:
+      radial-gradient(circle at 18% 22%, rgba(56, 189, 248, 0.28) 0%, transparent 45%),
+      radial-gradient(circle at 82% 26%, rgba(168, 85, 247, 0.26) 0%, transparent 48%),
+      radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.22) 0%, transparent 50%),
+      linear-gradient(160deg, #0b1120 0%, #090d16 55%, #111827 100%);
   }
-  .sidebar {
-    background: var(--panel-solid);
-    border-right: 1px solid var(--border);
+
+  canvas#sim {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: grab;
+  }
+  canvas#sim:active { cursor: grabbing; }
+
+  /* Apple Liquid Glass Material Mixin */
+  .liquid-glass {
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.10) 45%,
+      rgba(255, 255, 255, 0.16) 100%
+    );
+    backdrop-filter: blur(36px) saturate(195%) contrast(106%);
+    -webkit-backdrop-filter: blur(36px) saturate(195%) contrast(106%);
+    border: 1px solid var(--specular-edge);
+    box-shadow:
+      inset 0 1px 1px var(--specular-top),
+      inset 0 -1px 1px rgba(255, 255, 255, 0.10),
+      var(--shadow-glass);
+  }
+
+  .liquid-card {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+    border-radius: 18px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    overflow-y: auto;
-    padding: 14px;
+    gap: 10px;
+  }
+
+  /* Floating Glass Sidebars */
+  .floating-panel {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    width: 318px;
+    border-radius: 28px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
     gap: 12px;
+    overflow-y: auto;
+    z-index: 10;
   }
-  .sidebar.right {
-    border-right: none;
-    border-left: 1px solid var(--border);
-  }
-  .sidebar::-webkit-scrollbar { width: 6px; }
-  .sidebar::-webkit-scrollbar-thumb { background: #263147; border-radius: 3px; }
+  .floating-panel.left { left: 16px; }
+  .floating-panel.right { right: 16px; width: 326px; }
+  .floating-panel::-webkit-scrollbar { width: 0px; }
 
-  .brand {
-    display: flex; align-items: center; justify-content: space-between;
-    padding-bottom: 8px; border-bottom: 1px solid var(--border);
-  }
-  .brand h1 {
-    font-size: 15px; font-weight: 700; margin: 0; letter-spacing: 0.3px;
-    display: flex; align-items: center; gap: 8px;
-  }
-  .dot {
-    width: 8px; height: 8px; border-radius: 50%; background: var(--good);
-    box-shadow: 0 0 8px var(--good);
-  }
-  .dot.fallen { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
-  .dot.paused { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
-
-  .section {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 11px;
+  .brand-row {
     display: flex;
-    flex-direction: column;
-    gap: 9px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 6px 4px;
   }
-  .section-title {
-    font-size: 11px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 0.7px; color: var(--muted);
-    display: flex; justify-content: space-between; align-items: center;
+  .brand-title {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-shadow: 0 1px 6px rgba(0, 0, 0, 0.3);
+  }
+  .status-orb {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #30d158;
+    box-shadow: 0 0 12px #30d158, inset 0 1px 2px #fff;
+  }
+  .status-orb.fallen { background: #ff453a; box-shadow: 0 0 12px #ff453a; }
+  .status-orb.paused { background: #ff9f0a; box-shadow: 0 0 12px #ff9f0a; }
+
+  .status-pill {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   }
 
-  .seg {
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px;
+  .card-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+    color: var(--text-secondary);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
   }
-  .seg.four { grid-template-columns: repeat(2, 1fr); }
-  button {
-    background: #1d2638; color: var(--text); border: 1px solid var(--border);
-    border-radius: 7px; padding: 7px 9px; font-size: 12px; font-weight: 500;
-    cursor: pointer; transition: all 0.14s ease;
-  }
-  button:hover { background: #263249; border-color: #364666; }
-  button.active {
-    background: var(--accent-dim); border-color: var(--accent); color: #fff; font-weight: 600;
-  }
-  button.danger:hover { border-color: var(--bad); color: #fecaca; }
-  button.warn:hover { border-color: var(--warn); color: #fde68a; }
 
+  /* Liquid Glass Buttons & Segmented Controls */
+  .seg-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
   .btn-row { display: flex; gap: 6px; }
   .btn-row button { flex: 1; }
 
-  .slider-row { display: flex; flex-direction: column; gap: 4px; }
-  .slider-head {
-    display: flex; justify-content: space-between; font-size: 12px;
+  button {
+    appearance: none;
+    background: rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.36),
+      0 4px 12px rgba(0, 0, 0, 0.14);
+    border-radius: 13px;
+    padding: 7px 10px;
+    font-family: var(--sf-sans);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background 0.16s ease, box-shadow 0.16s ease;
   }
-  .val { font-family: var(--mono); color: var(--accent); font-size: 11.5px; }
-  input[type="range"] {
-    width: 100%; accent-color: var(--accent); cursor: pointer; height: 4px;
-    background: #273248; border-radius: 2px;
+  button:hover {
+    background: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+  }
+  button:active {
+    transform: scale(0.97);
+    background: var(--glass-bg-pressed);
+  }
+  button.active {
+    background: linear-gradient(145deg, rgba(56, 189, 248, 0.45), rgba(10, 132, 255, 0.35));
+    border-color: rgba(165, 225, 255, 0.65);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.72),
+      0 6px 18px rgba(10, 132, 255, 0.30);
+    font-weight: 600;
+    color: #fff;
+  }
+  button.warn:hover {
+    background: var(--glass-tint-amber);
+    border-color: rgba(255, 200, 110, 0.6);
+  }
+  button.danger:hover {
+    background: var(--glass-tint-red);
+    border-color: rgba(255, 130, 120, 0.6);
   }
 
-  .toggle-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  /* Liquid Sliders */
+  .slider-group { display: flex; flex-direction: column; gap: 5px; }
+  .slider-meta { display: flex; justify-content: space-between; font-size: 12px; }
+  .mono-val { font-family: var(--sf-mono); font-size: 11.5px; color: rgba(255, 255, 255, 0.92); font-weight: 600; }
+
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.18);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    outline: none;
+    cursor: pointer;
   }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dbeafe 65%, #93c5fd 100%);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), inset 0 1px 1px #fff;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.14); }
+
+  .toggle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .toggle-btn {
     display: flex; align-items: center; justify-content: space-between;
-    padding: 7px 9px; font-size: 12px;
+    padding: 7px 10px;
   }
-  .pill {
-    font-size: 10px; font-family: var(--mono); padding: 1px 5px; border-radius: 4px;
-    background: #0f141e; color: var(--muted);
+  .badge-pill {
+    font-size: 10px; font-weight: 700; padding: 2px 6px; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.28); color: var(--text-secondary);
   }
-  .toggle-btn.active .pill { background: var(--accent); color: #06121e; font-weight: 700; }
-
-  /* Center Viewport */
-  .viewport {
-    position: relative; width: 100%; height: 100%; overflow: hidden;
-    background: radial-gradient(circle at 50% 35%, #162033 0%, #090c12 100%);
-  }
-  canvas#sim { width: 100%; height: 100%; display: block; cursor: grab; }
-  canvas#sim:active { cursor: grabbing; }
-
-  .hud-top {
-    position: absolute; top: 14px; left: 14px; right: 14px;
-    display: flex; justify-content: space-between; align-items: flex-start;
-    pointer-events: none; gap: 10px;
-  }
-  .hud-chip {
-    background: var(--panel); backdrop-filter: blur(8px);
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 7px 11px; font-size: 12px; pointer-events: auto;
-    display: flex; align-items: center; gap: 12px;
-  }
-  .stat-item { display: flex; flex-direction: column; gap: 1px; }
-  .stat-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
-  .stat-num { font-family: var(--mono); font-size: 13px; font-weight: 600; }
-
-  .foot-ind {
-    display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px;
-  }
-  .foot-badge {
-    padding: 2px 6px; border-radius: 4px; background: #1a2232; color: var(--muted);
-    border: 1px solid var(--border);
-  }
-  .foot-badge.down {
-    background: rgba(34, 197, 94, 0.18); border-color: var(--good); color: #86efac;
+  .toggle-btn.active .badge-pill {
+    background: rgba(255, 255, 255, 0.88); color: #0a2540;
   }
 
-  .hud-bottom {
-    position: absolute; bottom: 14px; left: 14px; right: 14px;
-    display: flex; justify-content: space-between; align-items: center;
-    pointer-events: none;
+  .glass-note {
+    font-size: 11.5px;
+    padding: 8px 11px;
+    border-radius: 13px;
+    background: rgba(56, 189, 248, 0.22);
+    border: 1px solid rgba(186, 230, 253, 0.45);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    color: #f0f9ff;
+    word-break: break-word;
   }
-  .kbd-help {
-    background: var(--panel); backdrop-filter: blur(8px);
-    border: 1px solid var(--border); border-radius: 8px;
-    padding: 6px 11px; color: var(--muted); font-size: 11.5px;
-    pointer-events: auto;
+
+  /* Dynamic Island Top Telemetry Capsule */
+  .dynamic-island {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    padding: 8px 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    z-index: 12;
+  }
+  .island-stat { display: flex; flex-direction: column; align-items: center; }
+  .island-lbl { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-secondary); }
+  .island-val { font-family: var(--sf-mono); font-size: 13px; font-weight: 700; }
+  .island-div { width: 1px; height: 22px; background: rgba(255, 255, 255, 0.22); }
+
+  .sole-pill {
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+    font-family: var(--sf-mono);
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: var(--text-tertiary);
+    transition: all 0.15s ease;
+  }
+  .sole-pill.down {
+    background: linear-gradient(145deg, rgba(48, 209, 88, 0.45), rgba(16, 185, 129, 0.30));
+    border-color: rgba(167, 243, 208, 0.75);
+    color: #fff;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65), 0 0 14px rgba(48, 209, 88, 0.35);
+  }
+
+  /* Bottom Floating Glass Dock */
+  .glass-dock {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    padding: 7px 16px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    z-index: 12;
+    white-space: nowrap;
   }
   kbd {
-    background: #1e2738; border: 1px solid #33415c; border-radius: 4px;
-    padding: 1px 5px; font-family: var(--mono); font-size: 10.5px; color: var(--text);
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    border-radius: 6px;
+    padding: 1px 6px;
+    font-family: var(--sf-mono);
+    font-size: 10.5px;
+    color: #fff;
   }
 
-  .note-banner {
-    font-size: 11.5px; color: var(--accent); background: var(--accent-dim);
-    border: 1px solid rgba(56, 189, 248, 0.3); border-radius: 6px;
-    padding: 6px 8px; word-break: break-word;
-  }
-
-  /* Rewards breakdown */
+  /* Reward Bars */
   .reward-list {
-    display: flex; flex-direction: column; gap: 5px; max-height: 240px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: 250px; overflow-y: auto;
   }
+  .reward-list::-webkit-scrollbar { width: 0px; }
   .rew-row {
-    display: grid; grid-template-columns: 95px 1fr 52px; align-items: center; gap: 6px;
+    display: grid; grid-template-columns: 94px 1fr 50px; align-items: center; gap: 8px;
     font-size: 11.5px;
   }
-  .rew-name { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rew-bar-wrap {
-    height: 6px; background: #0f141e; border-radius: 3px; position: relative; overflow: hidden;
+  .rew-name { color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rew-track {
+    height: 7px; border-radius: 999px;
+    background: rgba(0, 0, 0, 0.26);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    overflow: hidden;
   }
-  .rew-bar {
-    position: absolute; top: 0; bottom: 0; border-radius: 3px; transition: width 0.08s linear;
+  .rew-fill {
+    height: 100%; border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
+    transition: width 0.08s linear;
   }
-  .rew-val { font-family: var(--mono); font-size: 11px; text-align: right; }
+  .rew-val { font-family: var(--sf-mono); font-size: 11px; text-align: right; font-weight: 600; }
 
   /* Charts */
-  .chart-box { display: flex; flex-direction: column; gap: 4px; }
+  .chart-wrap { display: flex; flex-direction: column; gap: 4px; }
   canvas.chart {
-    width: 100%; height: 86px; background: #0d121b;
-    border: 1px solid var(--border); border-radius: 7px; display: block;
+    width: 100%; height: 80px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 13px;
+    display: block;
   }
 
-  /* Manual joints drawer */
   .joints-list {
-    display: flex; flex-direction: column; gap: 7px; max-height: 230px; overflow-y: auto;
-    padding-right: 4px;
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 220px; overflow-y: auto; padding-right: 2px;
   }
+  .joints-list::-webkit-scrollbar { width: 0px; }
 </style>
 </head>
 <body>
-<div class="app">
-  <!-- LEFT SIDEBAR: Controls -->
-  <aside class="sidebar">
-    <div class="brand">
-      <h1><span id="statusDot" class="dot"></span>Humanoid RL Studio</h1>
-      <span id="statusText" style="font-size:11px;color:var(--muted);font-family:var(--mono)">READY</span>
+<div class="stage-wrap">
+  <canvas id="sim"></canvas>
+
+  <!-- TOP FLOATING DYNAMIC ISLAND -->
+  <div class="dynamic-island liquid-glass">
+    <div class="island-stat">
+      <span class="island-lbl">Height</span>
+      <span class="island-val" id="hudHeight">0.00 m</span>
+    </div>
+    <div class="island-div"></div>
+    <div class="island-stat">
+      <span class="island-lbl">Speed</span>
+      <span class="island-val" id="hudSpeed">0.00 m/s</span>
+    </div>
+    <div class="island-div"></div>
+    <div class="island-stat">
+      <span class="island-lbl">Reward</span>
+      <span class="island-val" id="hudReward">0.00</span>
+    </div>
+    <div class="island-div"></div>
+    <div style="display:flex;gap:6px">
+      <span class="sole-pill" id="leftFootBadge">L FOOT</span>
+      <span class="sole-pill" id="rightFootBadge">R FOOT</span>
+    </div>
+    <div class="island-div"></div>
+    <button id="followBtn" class="active" style="border-radius:999px;padding:4px 11px;font-size:11px">Follow: ON</button>
+  </div>
+
+  <!-- LEFT LIQUID GLASS SHEET -->
+  <aside class="floating-panel left liquid-glass">
+    <div class="brand-row">
+      <div class="brand-title">
+        <span id="statusDot" class="status-orb"></span>
+        <span>Humanoid Studio</span>
+      </div>
+      <span id="statusText" class="status-pill">READY</span>
     </div>
 
-    <div class="section">
-      <div class="section-title">Control Mode</div>
-      <div class="seg four" id="modeBtns">
+    <div class="liquid-card">
+      <div class="card-label"><span>Control Mode</span></div>
+      <div class="seg-grid" id="modeBtns">
         <button data-mode="hold" class="active">Hold Pose</button>
         <button data-mode="wave">Wave Demo</button>
         <button data-mode="manual">Manual Joints</button>
         <button data-mode="policy">Trained Policy</button>
       </div>
-      <div class="section-title" style="margin-top:4px">Policy Task</div>
-      <div class="seg" id="taskBtns">
+      <div class="card-label" style="margin-top:2px"><span>Policy Task</span></div>
+      <div class="seg-grid" id="taskBtns">
         <button data-task="stand" class="active">Stand</button>
         <button data-task="walk">Walk</button>
       </div>
-      <div id="noteBox" class="note-banner" style="display:none"></div>
+      <div id="noteBox" class="glass-note" style="display:none"></div>
     </div>
 
-    <div class="section">
-      <div class="section-title">
+    <div class="liquid-card">
+      <div class="card-label">
         <span>Velocity Command</span>
-        <span id="wpBadge" style="color:var(--accent);font-family:var(--mono);font-size:10px"></span>
+        <span id="wpBadge" class="mono-val" style="color:#7dd3fc"></span>
       </div>
-      <div class="slider-row">
-        <div class="slider-head"><span>Forward</span><span class="val" id="vxVal">0.00 m/s</span></div>
+      <div class="slider-group">
+        <div class="slider-meta"><span>Forward</span><span class="mono-val" id="vxVal">0.00 m/s</span></div>
         <input type="range" id="vxSlider" min="-0.5" max="1.2" step="0.05" value="0" />
       </div>
-      <div class="slider-row">
-        <div class="slider-head"><span>Lateral (Left)</span><span class="val" id="vyVal">0.00 m/s</span></div>
+      <div class="slider-group">
+        <div class="slider-meta"><span>Lateral (Left)</span><span class="mono-val" id="vyVal">0.00 m/s</span></div>
         <input type="range" id="vySlider" min="-0.5" max="0.5" step="0.05" value="0" />
       </div>
-      <div class="slider-row">
-        <div class="slider-head"><span>Turn Rate</span><span class="val" id="wzVal">0.00 rad/s</span></div>
+      <div class="slider-group">
+        <div class="slider-meta"><span>Turn Rate</span><span class="mono-val" id="wzVal">0.00 rad/s</span></div>
         <input type="range" id="wzSlider" min="-1.0" max="1.0" step="0.05" value="0" />
       </div>
       <div class="btn-row">
@@ -257,104 +436,78 @@
       </div>
     </div>
 
-    <div class="section">
-      <div class="section-title">Simulation & Camera</div>
+    <div class="liquid-card">
+      <div class="card-label"><span>Simulation &amp; Camera</span></div>
       <div class="btn-row">
         <button id="pushBtn" class="warn">Push Robot</button>
         <button id="resetBtn" class="danger">Reset</button>
       </div>
       <div class="toggle-grid">
-        <button class="toggle-btn" id="pinBtn"><span>Hang in Air</span><span class="pill">OFF</span></button>
-        <button class="toggle-btn" id="pauseBtn"><span>Pause</span><span class="pill">OFF</span></button>
-        <button class="toggle-btn" id="slowBtn"><span>Slow Motion</span><span class="pill">OFF</span></button>
-        <button id="camResetBtn">Reset Camera</button>
+        <button class="toggle-btn" id="pinBtn"><span>Hang</span><span class="badge-pill">OFF</span></button>
+        <button class="toggle-btn" id="pauseBtn"><span>Pause</span><span class="badge-pill">OFF</span></button>
+        <button class="toggle-btn" id="slowBtn"><span>Slow-Mo</span><span class="badge-pill">OFF</span></button>
+        <button id="camResetBtn">Reset Cam</button>
       </div>
       <div class="btn-row">
-        <button id="sideCamBtn">Side View</button>
-        <button id="frontCamBtn">Front View</button>
-        <button id="topCamBtn">Top View</button>
+        <button id="sideCamBtn">Side</button>
+        <button id="frontCamBtn">Front</button>
+        <button id="topCamBtn">Top</button>
       </div>
     </div>
 
-    <div class="section" id="manualSection" style="display:none">
-      <div class="section-title">
+    <div class="liquid-card" id="manualSection" style="display:none">
+      <div class="card-label">
         <span>Manual Joint Angles</span>
-        <button id="homeJointsBtn" style="padding:2px 6px;font-size:10px">Home</button>
+        <button id="homeJointsBtn" style="padding:2px 8px;font-size:10.5px;border-radius:999px">Home</button>
       </div>
       <div class="joints-list" id="jointsList"></div>
     </div>
   </aside>
 
-  <!-- CENTER VIEWPORT: 3D Canvas + HUD -->
-  <main class="viewport">
-    <canvas id="sim"></canvas>
-    <div class="hud-top">
-      <div class="hud-chip">
-        <div class="stat-item">
-          <span class="stat-lbl">Height</span>
-          <span class="stat-num" id="hudHeight">0.00 m</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-lbl">Speed</span>
-          <span class="stat-num" id="hudSpeed">0.00 m/s</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-lbl">Total Reward</span>
-          <span class="stat-num" id="hudReward">0.00</span>
-        </div>
-        <div class="foot-ind">
-          <span class="foot-badge" id="leftFootBadge">L FOOT</span>
-          <span class="foot-badge" id="rightFootBadge">R FOOT</span>
-        </div>
-      </div>
-
-      <div class="hud-chip" style="gap:8px">
-        <span style="font-size:11px;color:var(--muted)">Follow Robot</span>
-        <button id="followBtn" class="active" style="padding:3px 8px;font-size:11px">ON</button>
-      </div>
-    </div>
-
-    <div class="hud-bottom">
-      <div class="kbd-help">
-        <kbd>Click Floor</kbd> Walk to point &nbsp;·&nbsp;
-        <kbd>Drag</kbd> Orbit &nbsp;·&nbsp;
-        <kbd>Scroll</kbd> Zoom &nbsp;·&nbsp;
-        <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive &nbsp;·&nbsp;
-        <kbd>Q</kbd><kbd>E</kbd> Turn &nbsp;·&nbsp;
-        <kbd>Space</kbd> Stop
-      </div>
-    </div>
-  </main>
-
-  <!-- RIGHT SIDEBAR: Live Rewards & Training Telemetry -->
-  <aside class="sidebar right">
-    <div class="section">
-      <div class="section-title">
+  <!-- RIGHT LIQUID GLASS SHEET -->
+  <aside class="floating-panel right liquid-glass">
+    <div class="liquid-card">
+      <div class="card-label">
         <span>Live Reward Terms</span>
-        <span class="val" id="rewardSumVal">0.00</span>
+        <span class="mono-val" id="rewardSumVal">0.00</span>
       </div>
       <div class="reward-list" id="rewardList"></div>
     </div>
 
-    <div class="section">
-      <div class="section-title">
+    <div class="liquid-card">
+      <div class="card-label">
         <span>Training Progress</span>
-        <span class="val" id="stepsVal">0 steps</span>
+        <span class="mono-val" id="stepsVal">0 steps</span>
       </div>
-      <div class="chart-box">
-        <div class="slider-head"><span style="color:var(--muted)">Episode Length (steps)</span><span class="val" id="epLenVal">—</span></div>
+      <div class="chart-wrap">
+        <div class="slider-meta"><span style="color:var(--text-secondary)">Episode Length</span><span class="mono-val" id="epLenVal">—</span></div>
         <canvas class="chart" id="lenChart"></canvas>
       </div>
-      <div class="chart-box">
-        <div class="slider-head"><span style="color:var(--muted)">Episode Reward</span><span class="val" id="epRewVal">—</span></div>
+      <div class="chart-wrap">
+        <div class="slider-meta"><span style="color:var(--text-secondary)">Episode Reward</span><span class="mono-val" id="epRewVal">—</span></div>
         <canvas class="chart" id="rewChart"></canvas>
       </div>
-      <div class="chart-box">
-        <div class="slider-head"><span style="color:var(--muted)">Push Curriculum Level</span><span class="val" id="lvlVal">—</span></div>
+      <div class="chart-wrap">
+        <div class="slider-meta"><span style="color:var(--text-secondary)">Push Level</span><span class="mono-val" id="lvlVal">—</span></div>
         <canvas class="chart" id="lvlChart"></canvas>
       </div>
     </div>
   </aside>
+
+  <!-- BOTTOM FLOATING GLASS DOCK -->
+  <div class="glass-dock liquid-glass">
+    <span><kbd>Click Floor</kbd> Walk to point</span>
+    <span>&middot;</span>
+    <span><kbd>Drag</kbd> Orbit</span>
+    <span>&middot;</span>
+    <span><kbd>Scroll</kbd> Zoom</span>
+    <span>&middot;</span>
+    <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Drive</span>
+    <span>&middot;</span>
+    <span><kbd>Q</kbd><kbd>E</kbd> Turn</span>
+    <span>&middot;</span>
+    <span><kbd>Space</kbd> Stop</span>
+  </div>
 </div>
 
 <script>
@@ -367,7 +520,6 @@ const post = (payload) => fetch("/POST", {
 let latestState = null;
 let followRobot = true;
 
-// Camera state (spherical around target)
 const cam = {
   az: 0.65,
   el: 0.34,
@@ -392,7 +544,6 @@ function resizeCanvas() {
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
-// 3D projection helpers (Z-up world)
 function getCamBasis() {
   const ce = Math.cos(cam.el), se = Math.sin(cam.el);
   const ca = Math.cos(cam.az), sa = Math.sin(cam.az);
@@ -401,13 +552,10 @@ function getCamBasis() {
     cam.target[1] + cam.dist * ce * sa,
     cam.target[2] + cam.dist * se
   ];
-  // Forward vector from camera to target
   const fwd = [-ce * ca, -ce * sa, -se];
-  // Right vector = normalize(fwd x [0,0,1])
   let rx = fwd[1], ry = -fwd[0], rz = 0;
   const rl = Math.hypot(rx, ry) || 1;
   rx /= rl; ry /= rl;
-  // Up vector = right x fwd
   const ux = ry * fwd[2] - rz * fwd[1];
   const uy = rz * fwd[0] - rx * fwd[2];
   const uz = rx * fwd[1] - ry * fwd[0];
@@ -443,7 +591,6 @@ function unprojectFloor(sx, sy) {
   return [pos[0] + t * dir[0], pos[1] + t * dir[1]];
 }
 
-// Mouse orbit, zoom, and floor click-to-walk
 canvas.addEventListener("mousedown", (e) => {
   cam.dragging = true;
   cam.moved = false;
@@ -473,7 +620,6 @@ canvas.addEventListener("wheel", (e) => {
   cam.dist = Math.max(1.0, Math.min(10.0, cam.dist * (e.deltaY > 0 ? 1.08 : 0.92)));
 }, { passive: false });
 
-// Keyboard WASD + QE + Space teleop
 const keys = {};
 let teleopActive = false;
 function updateTeleop() {
@@ -512,7 +658,6 @@ window.addEventListener("keyup", (e) => {
   }
 });
 
-// Render 3D scene
 function transformPt(pos, mat, local) {
   return [
     pos[0] + mat[0] * local[0] + mat[1] * local[1] + mat[2] * local[2],
@@ -530,7 +675,7 @@ function renderScene() {
     cam.target[1] += (latestState.center[1] - cam.target[1]) * 0.15;
   }
 
-  // Ground grid centered near camera target
+  // Soft luminous floor grid
   const gx0 = Math.floor(cam.target[0]) - 6;
   const gy0 = Math.floor(cam.target[1]) - 6;
   ctx.lineWidth = 1;
@@ -538,13 +683,13 @@ function renderScene() {
     const x = gx0 + i;
     const p1 = project([x, gy0, 0]), p2 = project([x, gy0 + 12, 0]);
     if (p1 && p2) {
-      ctx.strokeStyle = x === 0 ? "rgba(56,189,248,0.28)" : "rgba(148,163,184,0.10)";
+      ctx.strokeStyle = x === 0 ? "rgba(125, 211, 252, 0.42)" : "rgba(255, 255, 255, 0.10)";
       ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke();
     }
     const y = gy0 + i;
     const q1 = project([gx0, y, 0]), q2 = project([gx0 + 12, y, 0]);
     if (q1 && q2) {
-      ctx.strokeStyle = y === 0 ? "rgba(56,189,248,0.28)" : "rgba(148,163,184,0.10)";
+      ctx.strokeStyle = y === 0 ? "rgba(125, 211, 252, 0.42)" : "rgba(255, 255, 255, 0.10)";
       ctx.beginPath(); ctx.moveTo(q1.sx, q1.sy); ctx.lineTo(q2.sx, q2.sy); ctx.stroke();
     }
   }
@@ -554,34 +699,33 @@ function renderScene() {
     return;
   }
 
-  // Draw active waypoint marker
+  // Waypoint liquid ripple marker
   if (latestState.waypoint) {
     const wp = latestState.waypoint;
     const c = project([wp[0], wp[1], 0.01]);
     if (c) {
-      const pulse = 10 + 4 * Math.sin(performance.now() * 0.006);
-      ctx.strokeStyle = "#38bdf8";
+      const pulse = 11 + 4 * Math.sin(performance.now() * 0.006);
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.9)";
       ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(c.sx, c.sy, pulse, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = "rgba(56,189,248,0.35)";
-      ctx.beginPath(); ctx.arc(c.sx, c.sy, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.beginPath(); ctx.arc(c.sx, c.sy, 4.5, 0, Math.PI * 2); ctx.fill();
     }
   }
 
-  // Draw heading arrow on floor under pelvis
+  // Heading indicator
   if (latestState.center) {
     const cx = latestState.center[0], cy = latestState.center[1];
     const hd = latestState.heading || 0;
     const p0 = project([cx, cy, 0.01]);
     const p1 = project([cx + 0.45 * Math.cos(hd), cy + 0.45 * Math.sin(hd), 0.01]);
     if (p0 && p1) {
-      ctx.strokeStyle = "rgba(56,189,248,0.75)";
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.85)";
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.moveTo(p0.sx, p0.sy); ctx.lineTo(p1.sx, p1.sy); ctx.stroke();
     }
   }
 
-  // Sort geoms back-to-front by camera depth
   const geoms = (latestState.geoms || []).map((g, idx) => {
     const p = project(g[1]);
     return { g, idx, z: p ? p.z : 999 };
@@ -594,11 +738,10 @@ function renderScene() {
     const center = project(pos);
     if (!center) continue;
 
-    // MuJoCo geom types: 2=sphere, 3=capsule, 5=cylinder, 6=box
     if (type === 2) {
       const r = Math.max(3, (size[0] / center.z) * fov);
-      ctx.fillStyle = "#cbd5e1";
-      ctx.strokeStyle = "#475569";
+      ctx.fillStyle = "rgba(241, 245, 249, 0.92)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
       ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(center.sx, center.sy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     } else if (type === 3 || type === 5) {
@@ -606,11 +749,11 @@ function renderScene() {
       const b = project(transformPt(pos, mat, [0, 0, size[1]]));
       if (a && b) {
         const rad = Math.max(2.5, (size[0] / center.z) * fov);
-        ctx.strokeStyle = type === 5 ? "#60a5fa" : "#94a3b8";
+        ctx.strokeStyle = type === 5 ? "rgba(96, 165, 250, 0.92)" : "rgba(203, 213, 225, 0.88)";
         ctx.lineWidth = rad * 2;
         ctx.lineCap = type === 3 ? "round" : "butt";
         ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
-        ctx.strokeStyle = "rgba(15,23,42,0.45)";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -622,8 +765,7 @@ function renderScene() {
       ].map(c => project(transformPt(pos, mat, c)));
       if (corners.every(Boolean)) {
         const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
-        ctx.fillStyle = "rgba(148,163,184,0.22)";
-        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         for (const [i, j] of edges) {
@@ -639,7 +781,6 @@ function renderScene() {
 }
 requestAnimationFrame(renderScene);
 
-// Charts renderer
 function drawChart(id, rows, colIdx, color) {
   const c = document.getElementById(id);
   const dpr = window.devicePixelRatio || 1;
@@ -660,17 +801,16 @@ function drawChart(id, rows, colIdx, color) {
   if (Math.abs(max - min) < 1e-6) { min -= 1; max += 1; }
 
   g.strokeStyle = color;
-  g.lineWidth = 1.8;
+  g.lineWidth = 2;
   g.beginPath();
   vals.forEach((v, i) => {
-    const x = (i / (vals.length - 1)) * (w - 8) + 4;
-    const y = h - 6 - ((v - min) / (max - min)) * (h - 12);
+    const x = (i / (vals.length - 1)) * (w - 10) + 5;
+    const y = h - 7 - ((v - min) / (max - min)) * (h - 14);
     if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
   });
   g.stroke();
 }
 
-// UI Bindings
 document.querySelectorAll("#modeBtns button").forEach(btn => {
   btn.onclick = () => post({ key: "mode", value: btn.dataset.mode });
 });
@@ -699,7 +839,7 @@ document.getElementById("slowBtn").onclick = () => post({ key: "slow", value: !(
 
 document.getElementById("followBtn").onclick = (e) => {
   followRobot = !followRobot;
-  e.target.textContent = followRobot ? "ON" : "OFF";
+  e.target.textContent = followRobot ? "Follow: ON" : "Follow: OFF";
   e.target.classList.toggle("active", followRobot);
 };
 document.getElementById("camResetBtn").onclick = () => { cam.az = 0.65; cam.el = 0.34; cam.dist = 2.7; };
@@ -707,13 +847,12 @@ document.getElementById("sideCamBtn").onclick = () => { cam.az = Math.PI / 2; ca
 document.getElementById("frontCamBtn").onclick = () => { cam.az = 0; cam.el = 0.15; cam.dist = 2.6; };
 document.getElementById("topCamBtn").onclick = () => { cam.az = 0; cam.el = 1.45; cam.dist = 3.4; };
 
-// Load manual joints
 fetch("/joints").then(r => r.json()).then(joints => {
   const list = document.getElementById("jointsList");
   joints.forEach(([name, lo, hi, home], idx) => {
     const row = document.createElement("div");
-    row.className = "slider-row";
-    row.innerHTML = `<div class="slider-head"><span>${name}</span><span class="val" id="jv_${idx}">${home.toFixed(2)}</span></div>
+    row.className = "slider-group";
+    row.innerHTML = `<div class="slider-meta"><span>${name}</span><span class="mono-val" id="jv_${idx}">${home.toFixed(2)}</span></div>
       <input type="range" id="js_${idx}" min="${lo}" max="${hi}" step="0.02" value="${home}" />`;
     list.appendChild(row);
     const inp = row.querySelector("input");
@@ -732,30 +871,25 @@ fetch("/joints").then(r => r.json()).then(joints => {
   };
 });
 
-// Poll /state and /progress
 async function pollState() {
   try {
     const res = await fetch("/state");
     const st = await res.json();
     latestState = st;
 
-    // Status indicator
     const dot = document.getElementById("statusDot");
     const stText = document.getElementById("statusText");
-    dot.className = "dot" + (st.fallen ? " fallen" : st.paused ? " paused" : "");
+    dot.className = "status-orb" + (st.fallen ? " fallen" : st.paused ? " paused" : "");
     stText.textContent = st.fallen ? "FALLEN" : st.paused ? "PAUSED" : st.mode.toUpperCase();
 
-    // Active buttons
     document.querySelectorAll("#modeBtns button").forEach(b => b.classList.toggle("active", b.dataset.mode === st.mode));
     document.querySelectorAll("#taskBtns button").forEach(b => b.classList.toggle("active", b.dataset.task === st.task));
     document.getElementById("manualSection").style.display = st.mode === "manual" ? "flex" : "none";
 
-    // Note banner
     const noteBox = document.getElementById("noteBox");
     if (st.note) { noteBox.style.display = "block"; noteBox.textContent = st.note; }
     else { noteBox.style.display = "none"; }
 
-    // Sliders & Waypoint
     const [vx, vy, wz] = st.cmd || [0, 0, 0];
     vxSlider.value = vx; vySlider.value = vy; wzSlider.value = wz;
     document.getElementById("vxVal").textContent = `${vx.toFixed(2)} m/s`;
@@ -763,24 +897,21 @@ async function pollState() {
     document.getElementById("wzVal").textContent = `${wz.toFixed(2)} rad/s`;
     document.getElementById("wpBadge").textContent = st.waypoint ? `WP (${st.waypoint[0]}, ${st.waypoint[1]})` : "";
 
-    // Toggles
     const setToggle = (id, on) => {
       const el = document.getElementById(id);
       el.classList.toggle("active", !!on);
-      el.querySelector(".pill").textContent = on ? "ON" : "OFF";
+      el.querySelector(".badge-pill").textContent = on ? "ON" : "OFF";
     };
     setToggle("pinBtn", st.pinned);
     setToggle("pauseBtn", st.paused);
     setToggle("slowBtn", st.slow);
 
-    // HUD telemetry
     document.getElementById("hudHeight").textContent = `${(st.height || 0).toFixed(2)} m`;
     document.getElementById("hudSpeed").textContent = `${(st.speed || 0).toFixed(2)} m/s`;
     const feet = st.feet || [false, false];
     document.getElementById("leftFootBadge").classList.toggle("down", !!feet[0]);
     document.getElementById("rightFootBadge").classList.toggle("down", !!feet[1]);
 
-    // Reward breakdown
     const terms = st.terms || {};
     const entries = Object.entries(terms);
     const total = entries.reduce((acc, [, v]) => acc + v, 0);
@@ -790,10 +921,10 @@ async function pollState() {
     const rList = document.getElementById("rewardList");
     rList.innerHTML = entries.map(([k, v]) => {
       const pct = Math.min(100, Math.abs(v) * 25);
-      const col = v >= 0 ? "var(--good)" : "var(--bad)";
+      const col = v >= 0 ? "#30d158" : "#ff453a";
       return `<div class="rew-row">
         <span class="rew-name" title="${k}">${k}</span>
-        <div class="rew-bar-wrap"><div class="rew-bar" style="width:${pct}%;background:${col}"></div></div>
+        <div class="rew-track"><div class="rew-fill" style="width:${pct}%;background:${col}"></div></div>
         <span class="rew-val" style="color:${col}">${v >= 0 ? "+" : ""}${v.toFixed(2)}</span>
       </div>`;
     }).join("");
@@ -811,9 +942,9 @@ async function pollProgress() {
       document.getElementById("epLenVal").textContent = `${last[1].toFixed(0)}`;
       document.getElementById("epRewVal").textContent = `${last[2].toFixed(1)}`;
       document.getElementById("lvlVal").textContent = last[3] !== undefined ? `${last[3].toFixed(2)}` : "—";
-      drawChart("lenChart", rows, 1, "#38bdf8");
-      drawChart("rewChart", rows, 2, "#22c55e");
-      if (last[3] !== undefined) drawChart("lvlChart", rows, 3, "#f59e0b");
+      drawChart("lenChart", rows, 1, "#64d2ff");
+      drawChart("rewChart", rows, 2, "#30d158");
+      if (last[3] !== undefined) drawChart("lvlChart", rows, 3, "#ffd60a");
     }
   } catch (e) {}
   setTimeout(pollProgress, 2000);
